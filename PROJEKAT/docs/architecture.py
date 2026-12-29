@@ -24,6 +24,7 @@ with Diagram("Projekat · EV punjači u Srbiji", filename="/tmp/out/architecture
         table = Dynamodb("DynamoDB tabela\nchargers-local\nGSI TownIndex (town)")
         api = APIGateway("API Gateway\nHTTP API\nCORS: adresa stranice")
         get_fn = Lambda("getChargers")
+        get_all_fn = Lambda("getAllChargers")
         bucket = S3("S3 bucket\nev-chargers-web-local\nstatički sajt")
 
     schedule >> Edge(label="na svakih 5 min", color="#E7157B") >> sync_fn
@@ -31,6 +32,8 @@ with Diagram("Projekat · EV punjači u Srbiji", filename="/tmp/out/architecture
     sync_fn >> Edge(label="BatchWriteItem", style="dashed", color="#3334B9") >> table
     browser >> Edge(label="fetch GET /chargers?town=...", dir="both", color="#E7157B") >> api
     api >> Edge(label="GET /chargers", color="#E7157B") >> get_fn
+    api >> Edge(label="GET /chargers/all", color="#E7157B") >> get_all_fn
     get_fn >> Edge(label="Query na TownIndex", style="dashed", color="#3334B9") >> table
+    get_all_fn >> Edge(label="Scan", style="dashed", color="#3334B9") >> table
     browser >> Edge(label="GET index.html, app.js", color="#7AA116") >> bucket
     you >> Edge(label="PutObject\nweb/*", color="#232F3E") >> bucket

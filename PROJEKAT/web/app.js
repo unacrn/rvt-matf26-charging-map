@@ -1,17 +1,14 @@
-// The page doesn't know where the API is: it comes from the address, ?api=http://...
 const API_URL = new URLSearchParams(location.search).get("api");
 const SERBIA_CENTER = [44.0165, 21.0059];
 
 const status = document.querySelector("#status");
 
-// The map of Serbia, with OpenStreetMap tiles. The markers go into one group, so they are easy to clear.
 const map = L.map("map").setView(SERBIA_CENTER, 7);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: "&copy; OpenStreetMap contributors",
 }).addTo(map);
 const markers = L.layerGroup().addTo(map);
 
-// The popup for one charger. textContent, not innerHTML: the text comes from OCM.
 const orNA = (value) => (String(value ?? "").trim() === "" ? "N/A" : value);
 
 const popupFor = (charger) => {
@@ -19,7 +16,7 @@ const popupFor = (charger) => {
   const rows = [
     ["Naziv", orNA(charger.title)],
     ["Adresa", orNA(charger.addressLine1)],
-    ["Grad", `${orNA(charger.townRaw ?? charger.town)}, ${orNA(charger.postcode)}`],
+    ["Grad", `${orNA(charger.townName)}, ${orNA(charger.postcode)}`],
     ["Broj priključaka", orNA(charger.numberOfPoints)],
     ["Verifikovan", charger.isRecentlyVerified == undefined ? "N/A" : charger.isRecentlyVerified ? "Da" : "Ne"],
     ["ID", orNA(charger.chargerId)],
@@ -46,9 +43,9 @@ const showChargers = (data) => {
 
 };
 
-const loadChargers = async (town) => {
+const loadChargers = async (path) => {
   status.textContent = "Učitavanje...";
-  const response = await fetch(`${API_URL}/chargers?${new URLSearchParams({ town })}`);
+  const response = await fetch(`${API_URL}${path}`);
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data.error);
@@ -57,11 +54,18 @@ const loadChargers = async (town) => {
 
 };
 
+const showError = (error) => {
+  status.textContent = `Greška: ${error.message}. Detalji su u konzoli browsera.`;
+};
+
 document.querySelector("#search").addEventListener("submit", (event) => {
   event.preventDefault();
-  loadChargers(document.querySelector("#town").value).catch((error) => {
-    status.textContent = `Greška: ${error.message}. Detalji su u konzoli browsera.`;
-  });
+  const town = document.querySelector("#town").value;
+  loadChargers(`/chargers?${new URLSearchParams({ town })}`).catch(showError);
+});
+
+document.querySelector("#all").addEventListener("click", () => {
+  loadChargers("/chargers/all").catch(showError);
 });
 
 if (!API_URL) {

@@ -4,14 +4,13 @@ import urllib.parse
 import urllib.request
 from decimal import Decimal
 
-from functions.db import table
-from functions.towns import town_from_address
+from functions.db import scan_all, table
+from functions.towns import town_from_address, town_name
 
 OCM_URL = "https://api.openchargemap.io/v3/poi"
 
 
 def fetch_chargers():
-    """Downloads every charger in Serbia from Open Charge Map, as a list of dicts."""
     params = {
         "key": os.environ["OCM_API_KEY"],
         "countrycode": "RS",
@@ -19,7 +18,6 @@ def fetch_chargers():
         "compact": "true",
         "verbose": "false",
     }
-    # OCM answers 403 to Python's default User-Agent.
     request = urllib.request.Request(
         f"{OCM_URL}?{urllib.parse.urlencode(params)}",
         headers={"User-Agent": "ev-chargers-matf/1.0"},
@@ -29,21 +27,18 @@ def fetch_chargers():
 
 
 def to_item(charger):
-    """One OCM charger (see docs/ocm-primer.json) -> one item for our DynamoDB table."""
     address = charger["AddressInfo"]
     item = {
         "chargerId": str(charger["ID"]),
-        "townRaw": address.get("Town"),
+        "townName": town_name(address),
         "title": address.get("Title"),
         "addressLine1": address.get("AddressLine1"),
         "postcode": address.get("Postcode"),
-        # boto3 refuses floats, DynamoDB numbers must be Decimal.
         "latitude": Decimal(str(address["Latitude"])),
         "longitude": Decimal(str(address["Longitude"])),
         "numberOfPoints": charger.get("NumberOfPoints"),
         "isRecentlyVerified": charger.get("IsRecentlyVerified"),
     }
-    # DynamoDB refuses an empty string as an index key, so a charger without a town has no "town" at all.
     town = town_from_address(address)
     if town:
         item["town"] = town
@@ -52,11 +47,16 @@ def to_item(charger):
 
 def handler(event, context):
     items = [to_item(charger) for charger in fetch_chargers()]
+    if not items:
+        print("OCM returned no chargers, the table is unchanged")
+        return {"written": 0, "deleted": 0}
+
+    stored_ids = {item["chargerId"] for item in scan_all(ProjectionExpression="chargerId")}
+    removed = stored_ids - {item["chargerId"] for item in items}
     with table.batch_writer() as batch:
         for item in items:
             batch.put_item(Item=item)
-    print(f"Written {len(items)} chargers")
-    return {"written": len(items)}
-
-
-#posle ovoga run deploy i run invoke
+        for charger_id in removed:
+            batch.delete_item(Key={"chargerId": charger_id})
+    print(f"Written {len(items)} chargers, deleted {len(removed)}")
+    return {"written": len(items), "deleted": len(removed)}

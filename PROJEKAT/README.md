@@ -1,22 +1,33 @@
 # Projekat: EV punjači u Srbiji
 
-Ovaj repozitorijum sadrži polaznu strukturu za projekat iz predmeta. Projekat se radi samostalno, na osnovu
-zadatka opisanog u dokumentu [projekat.pdf](projekat.pdf), sa kojim je potrebno upoznati se pre početka
-rada.
+Web aplikacija koja na interaktivnoj mapi prikazuje punjače za električna vozila u Srbiji, sa pretragom po
+gradu. Urađena je po zadatku iz dokumenta [projekat.pdf](projekat.pdf).
 
-Zadatak je izrada web aplikacije koja na interaktivnoj mapi prikazuje punjače za električna vozila u Srbiji.
 Podaci se preuzimaju sa javnog servisa [Open Charge Map](https://openchargemap.org) (OCM). Aplikacija se
 sastoji iz tri dela:
 
 1. Lambda funkcija koja se pokreće automatski, u redovnim vremenskim razmacima, preuzima podatke sa OCM-a i
    upisuje ih u DynamoDB tabelu;
-2. Lambda funkcija, dostupna preko API Gateway-a, koja iz tabele vraća punjače u zadatom gradu;
+2. dve Lambda funkcije, dostupne preko API Gateway-a: `getChargers` vraća punjače u zadatom gradu (`Query`
+   nad indeksom `TownIndex`), a `getAllChargers` sve punjače u Srbiji (`Scan`, proširenje „Cela Srbija“);
 3. web stranica, postavljena u S3 bucket, koja punjače prikazuje na mapi.
 
 Aplikacija se pokreće lokalno, na emulatoru **[MiniStack](https://github.com/ministackorg/ministack)**, u
 istom okruženju koje je korišćeno na vežbama. Pravi AWS nalog nije potreban.
 
 ![Arhitektura projekta](docs/architecture.png)
+
+## Kako se određuje grad
+
+Podatke na OCM unose korisnici, pa je grad napisan na razne načine, a kod skoro polovine punjača ga nema.
+Zato `functions/towns.py`:
+
+- sređuje naziv isto pri upisu i pri pretrazi: velika i mala slova, razmaci, ćirilica, kvačice;
+- punjaču bez grada dodeljuje najbliži veći grad prema koordinatama, najviše 30 km daleko (proširenje
+  „Bolji grad“);
+- gradske opštine (npr. Zemun) računa u grad kome pripadaju.
+
+Punjači kojih više nema na OCM-u brišu se iz tabele pri sledećem osvežavanju.
 
 ## Sadržaj repozitorijuma
 
@@ -83,7 +94,7 @@ Node.js, npm, Python, AWS CLI i AWS nalog **ne trebaju**: sve radi u kontejnerim
 
    Treba da dobijete JSON sa 2 punjača, kao u `docs/ocm-primer.json`.
 
-5. **Deploy**, koji pravi tabelu, obe Lambde, API i S3 bucket:
+5. **Deploy**, koji pravi tabelu, sve tri Lambde, API i S3 bucket:
 
    ```sh
    ./bin/npm run deploy
@@ -96,7 +107,7 @@ Node.js, npm, Python, AWS CLI i AWS nalog **ne trebaju**: sve radi u kontejnerim
    ./bin/npm run invoke -- syncChargers
    ```
 
-   Treba da ispiše broj upisanih punjača, npr. `"written": 100`.
+   Treba da ispiše broj upisanih punjača, npr. `"written": 128`.
 
 7. **Postavite stranicu u S3 bucket:**
 
@@ -111,7 +122,8 @@ Node.js, npm, Python, AWS CLI i AWS nalog **ne trebaju**: sve radi u kontejnerim
    http://ev-chargers-web-local.s3-website.localhost:4566/index.html?api=http://<id>.execute-api.localhost:4566
    ```
 
-   Upišite grad, npr. `Beograd`, i kliknite na *Pretraži*. Klik na marker otvara podatke o punjaču.
+   Upišite grad, npr. `Beograd`, i kliknite na *Pretraži*. Dugme *Cela Srbija* prikazuje sve punjače
+   odjednom. Klik na marker otvara podatke o punjaču.
 
 Posle restarta MiniStack-a ponovite korake 5-8, jer se podaci brišu, a API dobija novu adresu.
 
